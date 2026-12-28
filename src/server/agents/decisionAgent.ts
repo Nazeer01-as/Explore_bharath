@@ -1,8 +1,9 @@
 import {
-  GEMINI_FAST_MODEL,
+  GROQ_FAST_MODEL,
   generateStructuredJson,
+  isGroqConfigured,
   streamTextInteraction,
-} from '../lib/geminiClient.ts';
+} from '../lib/groqClient.ts';
 import type {
   PlaceRecord,
   RouteAlternative,
@@ -18,9 +19,9 @@ interface ExplanationOutput {
 }
 
 /**
- * Decision & Verification Layer — Gemini Explanation Agent (Explain-Only Role)
+ * Decision & Verification Layer — Groq Explanation Agent (Explain-Only Role)
  * Receives the route already selected by the Branch-and-Bound Mathematical Route Optimizer.
- * Gemini strictly explains why the route was selected, summarizes stop rationales, and
+ * Groq strictly explains why the route was selected, summarizes stop rationales, and
  * explains travel-time/budget tradeoffs. It CANNOT select, reorder, replace the optimizer,
  * invent destination details, or override opening-hour, budget, or return constraints.
  */
@@ -33,7 +34,7 @@ export async function explainOptimizerSelectedRoute(options: {
 }): Promise<{
   decisionRationale: string;
   explanationsByPlaceId: Record<number, string>;
-  usedGemini: boolean;
+  usedLlm: boolean;
 }> {
   const { profile, selectedRoute, alternatives, memorySummary, routingSource } = options;
 
@@ -43,11 +44,11 @@ export async function explainOptimizerSelectedRoute(options: {
   }
   const fallbackRationale = `The route optimizer chose the "${selectedRoute.strategyLabel}" plan with ${selectedRoute.attractionCount} attraction${selectedRoute.attractionCount === 1 ? '' : 's'}, ${selectedRoute.crowdExposureLabel.toLowerCase()} crowds, and a return to ${profile.startingLocation} by ${selectedRoute.returnArrivalTime}.`;
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (!isGroqConfigured()) {
     return {
       decisionRationale: fallbackRationale,
       explanationsByPlaceId: defaultExplanations,
-      usedGemini: false,
+      usedLlm: false,
     };
   }
 
@@ -142,17 +143,17 @@ Explain clearly why the optimizer-selected route suits this traveler (citing tra
     return {
       decisionRationale: result.decisionRationale || fallbackRationale,
       explanationsByPlaceId,
-      usedGemini: true,
+      usedLlm: true,
     };
   } catch (error) {
     console.warn(
-      'Gemini explanation agent fallback:',
+      'Groq explanation agent fallback:',
       error instanceof Error ? error.message : String(error)
     );
     return {
       decisionRationale: fallbackRationale,
       explanationsByPlaceId: defaultExplanations,
-      usedGemini: false,
+      usedLlm: false,
     };
   }
 }
@@ -293,8 +294,8 @@ function formatConversationHistory(history: ChatHistoryTurn[]): string {
 }
 
 /**
- * Streams a warm, concise, user-friendly response to ANY prompt using
- * gemini-3.5-flash-lite with minimal thinking for sub-second first-token latency.
+ * Streams a warm, concise, user-friendly response to ANY prompt using the
+ * fast Groq model for low first-token latency.
  */
 export async function* streamFriendlyAssistantReply(options: {
   message: string;
@@ -344,7 +345,7 @@ Your replies can be read aloud by voice synthesis, so keep language natural, cle
   yield* streamTextInteraction({
     input,
     systemInstruction,
-    model: GEMINI_FAST_MODEL,
+    model: GROQ_FAST_MODEL,
     thinkingLevel: 'minimal',
   });
 }
@@ -427,7 +428,7 @@ If shouldReplan=false, give a friendly, clear, helpful answer directly in reply.
     systemInstruction:
       'You are the Explore Barath Assistant for All India. Respond in a warm, clear, user-friendly tone to any prompt, extract itinerary changes accurately when the user asks to plan or modify a trip anywhere in India, and NEVER default missing destinations to Delhi.',
     schema,
-    model: GEMINI_FAST_MODEL,
+    model: GROQ_FAST_MODEL,
     thinkingLevel: 'minimal',
   });
 }

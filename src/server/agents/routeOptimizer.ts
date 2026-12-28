@@ -872,7 +872,7 @@ export async function optimizeHeritageRoutes(options: {
 /**
  * Deterministic route selector owned strictly by the mathematical optimizer.
  * Honors an explicit low-crowd preference; otherwise selects the highest-utility
- * feasible Branch-and-Bound route. Gemini NEVER performs route selection.
+ * feasible Branch-and-Bound route. The LLM (Groq) NEVER performs route selection.
  */
 export function selectBestFeasibleRoute(
   alternatives: RouteAlternative[],

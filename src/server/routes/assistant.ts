@@ -1,3 +1,4 @@
+import { isGroqConfigured } from '../lib/groqClient.ts';
 import { getSessionId } from '../services/access.ts';
 import { todayIST } from '../../shared/date.ts';
 import { PlanningError } from '../services/errors.ts';
@@ -16,7 +17,7 @@ import type { TravellerProfileInput } from '../../shared/types.ts';
 
 export function registerAssistantRoutes(app: Express) {
   const AI_UNAVAILABLE =
-    'The AI assistant is not available because no Gemini API key is configured. You can still plan and change trips with the planner and the itinerary buttons.';
+    'The AI assistant is not available because no Groq API key is configured. You can still plan and change trips with the planner and the itinerary buttons.';
 
   const assistantRequestSchema = z.object({
     message: z.string().trim().min(1).max(2000),
@@ -158,7 +159,7 @@ export function registerAssistantRoutes(app: Express) {
       res.status(400).json({ error: 'Please type a message to start chatting.' });
       return;
     }
-    if (!process.env.GEMINI_API_KEY) {
+    if (!isGroqConfigured()) {
       res.status(503).json({ error: AI_UNAVAILABLE });
       return;
     }
@@ -266,7 +267,7 @@ export function registerAssistantRoutes(app: Express) {
       console.error('POST /api/assistant/chat/stream error:', error);
       sendEvent('error', {
         error:
-          error instanceof PlanningError || error instanceof InvalidDestinationQueryError || /Gemini/.test(String(error))
+          error instanceof PlanningError || error instanceof InvalidDestinationQueryError || /Groq/.test(String(error))
             ? (error as Error).message
             : 'Something went wrong while generating a response. Please try again.',
       });
@@ -282,7 +283,7 @@ export function registerAssistantRoutes(app: Express) {
         res.status(400).json({ error: 'Please type a message to start chatting.' });
         return;
       }
-      if (!process.env.GEMINI_API_KEY) {
+      if (!isGroqConfigured()) {
         res.status(503).json({ error: AI_UNAVAILABLE });
         return;
       }

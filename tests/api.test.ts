@@ -172,9 +172,9 @@ test('multi-day plan has distinct stops per day', async () => {
   assert.ok(res.json.multiDayPlans.every((d: any) => d.validation.valid));
 });
 
-test('assistant reports clearly when Gemini is unavailable', async () => {
+test('assistant reports clearly when Groq is unavailable', async () => {
   const res = await call('/api/assistant/chat/stream', { body: { message: 'hello' } });
-  if (res.status === 503) assert.match(res.json.error, /Gemini API key/);
+  if (res.status === 503) assert.match(res.json.error, /Groq API key/);
   else assert.equal(res.status, 200);
 });
 

@@ -1,7 +1,7 @@
 import type { Express } from 'express';
 import { DEFAULT_REVIEW_WEIGHTS, getPlaceById, getPlacesWithDetails } from '../db/repository.ts';
 import { resolveStartingCoordinates } from '../agents/userContext.ts';
-import { analyzePlaceReviewsWithGemini } from '../agents/visitorExperience.ts';
+import { analyzePlaceReviewsWithGroq } from '../agents/visitorExperience.ts';
 import { getHourlyCrowdProfile, predictCrowdForSlot } from '../agents/crowdAgent.ts';
 import { DEFAULT_ROUTE_WEIGHTS, optimizeHeritageRoutes } from '../agents/routeOptimizer.ts';
 import { runHybridRagRetrieval } from '../agents/hybridRag.ts';
@@ -24,7 +24,7 @@ export function registerIntelligenceRoutes(app: Express) {
         res.status(400).json({ error: 'Invalid placeId or review weights.' });
         return;
       }
-      const analysis = await analyzePlaceReviewsWithGemini(
+      const analysis = await analyzePlaceReviewsWithGroq(
         parsed.data.placeId,
         parsed.data.weights ?? DEFAULT_REVIEW_WEIGHTS
       );

@@ -9,7 +9,7 @@ import {
   touristPlaces,
   touristReviews,
 } from '../db/repository.ts';
-import { generateStructuredJson } from '../lib/geminiClient.ts';
+import { generateStructuredJson, isGroqConfigured } from '../lib/groqClient.ts';
 import type {
   PlaceRecord,
   AspectSentimentScore,
@@ -18,7 +18,7 @@ import type {
   ReviewWeights,
 } from '../../shared/types.ts';
 
-interface GeminiReviewResponse {
+interface LlmReviewResponse {
   physicalScore: number;
   atmosphereScore: number;
   culturalScore: number;
@@ -41,7 +41,7 @@ interface GeminiReviewResponse {
  * while maintaining the paper's 3 core satisfaction dimensions:
  *   ReviewScore = wP * Physical + wA * Atmosphere + wC * Cultural
  */
-export async function analyzePlaceReviewsWithGemini(
+export async function analyzePlaceReviewsWithGroq(
   placeId: number,
   weights: ReviewWeights = DEFAULT_REVIEW_WEIGHTS
 ): Promise<ReviewAnalysisData> {
@@ -71,7 +71,7 @@ export async function analyzePlaceReviewsWithGemini(
 
   let result: ReviewAnalysisData;
 
-  if (!process.env.GEMINI_API_KEY || reviews.length === 0) {
+  if (!isGroqConfigured() || reviews.length === 0) {
     result = computeDeterministicReviewAnalysis(reviews, normW);
   } else {
     try {
@@ -116,7 +116,7 @@ export async function analyzePlaceReviewsWithGemini(
         )
         .join('\n');
 
-      const parsed = await generateStructuredJson<GeminiReviewResponse>({
+      const parsed = await generateStructuredJson<LlmReviewResponse>({
         input: `Destination: ${place.name} (${place.city})
 Category: ${place.category}
 Corpus Breakdown: ${realCount} real traveler submissions, ${demoCount} curated demonstration reviews.
@@ -196,8 +196,8 @@ Perform strict Aspect-Based Sentiment Analysis (ABSA) across all 5 aspects (phys
         realUserReviewCount: realCount,
         corpusProvenance:
           realCount > 0
-            ? `Gemini ABSA over Hybrid Corpus (${realCount} real user + ${demoCount} curated demo reviews)`
-            : `Gemini ABSA over Curated Academic Demonstration Corpus (${demoCount} reviews)`,
+            ? `Groq ABSA over Hybrid Corpus (${realCount} real user + ${demoCount} curated demo reviews)`
+            : `Groq ABSA over Curated Academic Demonstration Corpus (${demoCount} reviews)`,
       };
 
       result = {
@@ -214,12 +214,12 @@ Perform strict Aspect-Based Sentiment Analysis (ABSA) across all 5 aspects (phys
         keyHighlights: parsed.keyHighlights.slice(0, 4),
         cautionPoints: parsed.cautionPoints.slice(0, 3),
         weightsUsed: normW,
-        analyzedBy: 'Gemini Aspect-Based Sentiment Analyzer (5 Aspects)',
+        analyzedBy: 'Groq Aspect-Based Sentiment Analyzer (5 Aspects)',
         aspectBreakdown,
       };
     } catch (error) {
       console.warn(
-        'Gemini ABSA fallback to deterministic multi-aspect analyzer:',
+        'Groq ABSA fallback to deterministic multi-aspect analyzer:',
         error instanceof Error ? error.message : String(error)
       );
       result = computeDeterministicReviewAnalysis(reviews, normW);

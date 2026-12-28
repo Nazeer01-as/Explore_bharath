@@ -623,7 +623,7 @@ async function explanationAgentNode(
         name: 'Route Explanation',
         status: 'completed',
         durationMs: Math.round(performance.now() - t6),
-        summary: `${explanation.usedGemini ? 'Gemini' : 'Template (Gemini unavailable)'} explanation of the optimizer-selected route.`,
+        summary: `${explanation.usedLlm ? 'Groq' : 'Template (Groq unavailable)'} explanation of the optimizer-selected route.`,
       },
     ],
   };

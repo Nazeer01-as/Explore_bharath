@@ -15,7 +15,7 @@ import {
   users,
 } from '../db/repository.ts';
 import { invalidateCrowdModelCache } from './crowdAgent.ts';
-import { analyzePlaceReviewsWithGemini } from './visitorExperience.ts';
+import { analyzePlaceReviewsWithGroq } from './visitorExperience.ts';
 import { STARTING_HUBS, INDIAN_HERITAGE_SEED } from '../data/indianHeritageSeed.ts';
 import {
   INDIAN_STATES_AND_UTS,
@@ -24,7 +24,7 @@ import {
   PAN_INDIA_STARTING_HUBS,
   type PanIndiaStartingHub,
 } from '../data/panIndiaDestinations.ts';
-import { GEMINI_FAST_MODEL, generateStructuredJson } from '../lib/geminiClient.ts';
+import { GROQ_FAST_MODEL, generateStructuredJson } from '../lib/groqClient.ts';
 import { resolveAnyIndianStartingPlace } from '../lib/indiaLocationSearch.ts';
 import type { TravellerProfileInput } from '../../shared/types.ts';
 
@@ -780,16 +780,16 @@ Default budget in INR if unspecified: ${defaults?.budgetInr ?? 3000}.`,
         systemInstruction:
           'You are the User Context & Personalization Module of Explore Barath covering all 28 Indian States and 8 Union Territories. Accurately extract structured trip parameters, support multi-destination Indian circuits, and NEVER silently default missing, fictional, non-Indian, or invalid destinations to Delhi.',
         schema,
-        model: GEMINI_FAST_MODEL,
+        model: GROQ_FAST_MODEL,
         thinkingLevel: 'minimal',
       }),
       new Promise<never>((_resolve, reject) =>
-        setTimeout(() => reject(new Error('Gemini NL parser timed out after 12s')), 12000)
+        setTimeout(() => reject(new Error('Groq NL parser timed out after 12s')), 12000)
       ),
     ]);
   } catch (err) {
     console.warn(
-      'Gemini NL profile parser unavailable; using deterministic Pan-India fallback:',
+      'Groq NL profile parser unavailable; using deterministic Pan-India fallback:',
       err instanceof Error ? err.message : String(err)
     );
     parsed = deterministicFallbackParsePrompt(cleanPrompt, defaults);
@@ -1125,7 +1125,7 @@ export async function recordFeedbackAndUpdateMemory(options: {
         dataSourceLabel: 'Real Traveler Submission (User Feedback)',
       });
       invalidatePlacesCache();
-      analyzePlaceReviewsWithGemini(options.placeId).catch(() => {
+      analyzePlaceReviewsWithGroq(options.placeId).catch(() => {
         // Non-fatal background ABSA refresh
       });
     } catch {

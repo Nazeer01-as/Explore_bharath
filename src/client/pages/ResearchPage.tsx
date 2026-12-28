@@ -34,7 +34,7 @@ export default function ResearchPage() {
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <h1 className="text-3xl font-bold">Project research</h1>
       <p className="max-w-3xl text-sm text-ink/70">
-        For project evaluation. A Branch-and-Bound optimizer selects the route, Gemini only explains it, and a separate validator checks time, budget and opening hours.
+        For project evaluation. A Branch-and-Bound optimizer selects the route, Groq only explains it, and a separate validator checks time, budget and opening hours.
       </p>
 
       <section className="card">
@@ -107,7 +107,7 @@ export default function ResearchPage() {
             <p className="mt-2 text-xs text-ink/60">{analytics.data.crowdHeldOutBenchmark.note}</p>
           </section>
           <section className="card">
-            <h2 className="mb-2 text-xl font-bold">Hybrid RAG index (BM25 + Gemini embeddings + RRF)</h2>
+            <h2 className="mb-2 text-xl font-bold">RAG index (BM25 + RRF)</h2>
             <dl className="grid gap-2 text-sm sm:grid-cols-2">
               {Object.entries(analytics.data.ragIndexStatus).filter(([, v]) => typeof v !== 'object').map(([k, v]) => (
                 <div key={k}><dt className="text-ink/60">{k.replace(/([A-Z])/g, ' $1').toLowerCase()}</dt><dd className="font-semibold">{String(v)}</dd></div>

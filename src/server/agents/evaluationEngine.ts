@@ -5,7 +5,7 @@ import {
   evaluationRuns,
   getPlacesWithDetails,
 } from '../db/repository.ts';
-import { generateStructuredJson } from '../lib/geminiClient.ts';
+import { generateStructuredJson, isGroqConfigured } from '../lib/groqClient.ts';
 import {
   evaluateCrowdModelsOnHoldout,
   } from './crowdAgent.ts';
@@ -206,12 +206,12 @@ export async function runAcademicEvaluationSuite(options: {
     notes: 'Deterministic route solver without semantic RAG, review intelligence, or crowd model.',
   });
 
-  // 2. LLM-only baseline: a live Gemini call with no retrieval or solver, then audited.
+  // 2. LLM-only baseline: a live Groq call with no retrieval or solver, then audited.
   // Metrics that the response cannot support are reported as null, never estimated.
   {
     const t0 = performance.now();
     const row: EvaluationMetricRow = {
-      method: '2. LLM-only baseline (Gemini without solver)',
+      method: '2. LLM-only baseline (Groq without solver)',
       waitingTimePct: null,
       visitingTimePct: null,
       travelTimePct: null,
@@ -224,10 +224,10 @@ export async function runAcademicEvaluationSuite(options: {
       crowdPredictionRmse: null,
       crowdAccuracyPct: null,
       responseTimeMs: 0,
-      notes: 'Not run: GEMINI_API_KEY is not configured.',
+      notes: 'Not run: GROQ_API_KEY is not configured.',
     };
 
-    if (process.env.GEMINI_API_KEY) {
+    if (isGroqConfigured()) {
       try {
         const llm = await generateStructuredJson<{
           stops: Array<{ name: string; arrivalTime: string }>;
@@ -376,7 +376,7 @@ export async function runAcademicEvaluationSuite(options: {
     return denom > 0 ? Math.round(((2 * tp) / denom) * 100) : 0;
   };
 
-  if (process.env.GEMINI_API_KEY) {
+  if (isGroqConfigured()) {
     try {
       const evalResp = await generateStructuredJson<{
         predictions: Array<{
@@ -441,9 +441,9 @@ ${LABELLED_REVIEW_SAMPLES.map((s, idx) => `[${idx}] "${s.text}"`).join('\n')}`,
 
   const totalSamples = LABELLED_REVIEW_SAMPLES.length;
   const reviewBenchmark = {
-    modelEvaluated: process.env.GEMINI_API_KEY
-      ? 'Gemini Live Structured Classifier'
-      : 'Skipped (GEMINI_API_KEY not configured)',
+    modelEvaluated: isGroqConfigured()
+      ? 'Groq Live Structured Classifier'
+      : 'Skipped (GROQ_API_KEY not configured)',
     sampleSize: totalSamples,
     dimensionAccuracyPct: Math.round((dimCorrect / totalSamples) * 100),
     dimensionMacroF1Pct: computeMacroF1Pct(dimPairs, ['physical', 'atmosphere', 'cultural']),

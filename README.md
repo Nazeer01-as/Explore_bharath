@@ -40,9 +40,9 @@ npm start
 | Feature | Needs | Without it |
 | --- | --- | --- |
 | Catalogue, planning, optimisation, validation | PostgreSQL | App cannot run |
-| AI assistant | `GEMINI_API_KEY` | Shows "not available" |
-| Semantic retrieval (RAG) | `GEMINI_API_KEY` | BM25 keyword ranking only |
-| Route explanation | `GEMINI_API_KEY` | Template sentence |
+| AI assistant | `GROQ_API_KEY` | Shows "not available" |
+| Semantic retrieval (RAG) | External embeddings (not provided by Groq) | BM25 keyword ranking only |
+| Route explanation | `GROQ_API_KEY` | Template sentence |
 | Google map and road travel times | Maps keys (Maps JavaScript API, Routes API) | OpenStreetMap and distance-based estimates |
 | Weather | Internet access (Open-Meteo, no key) | "No forecast available" |
 | Google sign-in | A Firebase project | Guest mode |
@@ -55,7 +55,7 @@ or replace the file with your own project's web config.
 
 ```bash
 npm run lint       # TypeScript check
-npm test           # optimizer, cost model and Gemini request shape (offline; optimizer needs no key)
+npm test           # optimizer, cost model and Groq request shape (offline; no key needed)
 ```
 
 API tests need a running server started with a local auth stub. **Use this only for testing**, never
@@ -83,7 +83,7 @@ src/server/
   agents/               orchestrator, RAG, crowd, optimizer, explanation, validation, evaluation
   db/                   Drizzle schema and queries
   data/                 catalogue and dataset loader
-  lib/ services/        Gemini client, location search, access control
+  lib/ services/        Groq client, location search, access control
   middleware/ validation/
 src/shared/             types, date and cost rules used by both sides
 data/datasets/          CSV datasets
