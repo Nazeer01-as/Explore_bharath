@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --color-brand: #0E4D2E;
+  --color-brand-dark: #0A3A23;
+  --color-brand-soft: #EBF4EE;
+  --color-ink: #0A1F16;
+  --color-gold: #C89B3C;
+  --color-earth: #8A5A2B;
+  --color-sand: #F3EBDD;
+}
+
+@layer base {
+  html { font-family: var(--font-sans); background: #F7F8F5; color: var(--color-ink); }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+}
+
+@layer components {
+  .input { width: 100%; min-width: 0; border-radius: 0.75rem; border: 1px solid rgb(14 77 46 / 0.25); background: white; padding: 0.55rem 0.75rem; font-size: 1rem; }
+  .input:disabled { background: #f1f3f0; opacity: 0.7; }
+  .card { border-radius: 1rem; border: 1px solid rgb(14 77 46 / 0.1); background: white; padding: 1.25rem; }
+  .chip { border-radius: 999px; border: 1px solid rgb(14 77 46 / 0.25); background: white; padding: 0.35rem 0.85rem; font-size: 0.875rem; }
+  .chip-on { background: var(--color-brand); border-color: var(--color-brand); color: white; }
+  .map-pin { display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: 999px; border: 2px solid white; background: var(--color-brand); color: white; font-size: 0.8rem; font-weight: 700; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); }
+  .map-pin-start { background: var(--color-earth); }
+  .data-table { width: 100%; font-size: 0.8rem; border-collapse: collapse; }
+  .data-table th, .data-table td { border-bottom: 1px solid rgb(14 77 46 / 0.12); padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
