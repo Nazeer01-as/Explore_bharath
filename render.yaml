@@ -25,3 +25,5 @@ services:
         sync: false
       - key: GOOGLE_MAPS_SERVER_KEY
         sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false # Optional comma-separated custom frontend origins (*.vercel.app is already allowed)

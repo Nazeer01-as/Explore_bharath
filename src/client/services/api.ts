@@ -25,11 +25,20 @@ export function sessionId(): string {
   return memorySession;
 }
 
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '')
+  .trim()
+  .replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  if (!API_BASE || /^https?:\/\//i.test(path)) return path;
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 export async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('x-session-id', sessionId());
   try {
-    return await apiFetch(path, { ...init, headers });
+    return await apiFetch(apiUrl(path), { ...init, headers });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError('Cannot reach the server. Check your connection and try again.', 0);
