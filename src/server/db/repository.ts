@@ -1,5 +1,5 @@
 import { importAttachedDatasets } from '../data/attachedDatasetLoader.ts';
-import { desc, eq, and } from 'drizzle-orm';
+import { desc, eq, and, inArray, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   crowdObservations,
@@ -577,6 +577,21 @@ export async function ensureHeritageDataSeeded(): Promise<void> {
 
   seedPromise = (async () => {
     try {
+      // Fast path: if the Pan-India catalogue and yearly datasets are already populated,
+      // skip expensive per-row checks & CSV imports on cold starts (e.g. serverless / tests).
+      if (process.env.FORCE_SEED !== 'true') {
+        const [{ count: placeCountRaw }] = await db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(touristPlaces);
+        const [statsExists] = await db
+          .select({ id: tourismYearlyStatistics.id })
+          .from(tourismYearlyStatistics)
+          .limit(1);
+        if (Number(placeCountRaw) >= 1900 && statsExists) {
+          return;
+        }
+      }
+
       const existing = await db
         .select({
           id: touristPlaces.id,
@@ -740,43 +755,62 @@ export async function ensureHeritageDataSeeded(): Promise<void> {
         }
       }
 
-      // Ensure legacy supplemental reviews & missing review analyses for existing rows
+      // Ensure legacy supplemental reviews & missing review analyses for existing rows in bulk
       const existingAnalysisIds = new Set(
         (await db.select({ placeId: reviewAnalyses.placeId }).from(reviewAnalyses)).map(
           (r) => r.placeId
         )
       );
       const missingAnalysisLegacy = existing.filter((row) => !existingAnalysisIds.has(row.id));
-      for (const row of missingAnalysisLegacy) {
-        const placeRevs = await db
+      if (missingAnalysisLegacy.length > 0) {
+        const allReviews = await db
           .select()
           .from(touristReviews)
-          .where(eq(touristReviews.placeId, row.id));
-        const seedMatch = allSeedPlaces.find((s) => s.slug === row.slug);
-        const fallbackReviews =
-          placeRevs.length > 0
-            ? placeRevs
-            : (seedMatch?.demoReviews ?? []).map((r) => ({ ...r, isDemoData: true }));
-        if (fallbackReviews.length > 0) {
-          const computed = computeDeterministicReviewAnalysis(fallbackReviews);
-          await db.insert(reviewAnalyses).values({
-            placeId: row.id,
-            physicalScore: computed.physicalScore,
-            atmosphereScore: computed.atmosphereScore,
-            culturalScore: computed.culturalScore,
-            compositeScore: computed.compositeScore,
-            positiveRatio: computed.positiveRatio,
-            neutralRatio: computed.neutralRatio,
-            negativeRatio: computed.negativeRatio,
-            crowdComplaintRate: computed.crowdComplaintRate,
-            waitComplaintRate: computed.waitComplaintRate,
-            summary: computed.summary,
-            keyHighlights: computed.keyHighlights,
-            cautionPoints: computed.cautionPoints,
-            weightsUsed: computed.weightsUsed,
-            analyzedBy: computed.analyzedBy,
-            aspectScoresJson: computed.aspectBreakdown as unknown as Record<string, unknown>,
-          });
+          .where(
+            inArray(
+              touristReviews.placeId,
+              missingAnalysisLegacy.map((r) => r.id)
+            )
+          );
+        const revsByPlace = new Map<number, typeof allReviews>();
+        for (const rev of allReviews) {
+          const list = revsByPlace.get(rev.placeId) ?? [];
+          list.push(rev);
+          revsByPlace.set(rev.placeId, list);
+        }
+        const seedBySlug = new Map(allSeedPlaces.map((s) => [s.slug, s]));
+        const toInsert: Array<typeof reviewAnalyses.$inferInsert> = [];
+        for (const row of missingAnalysisLegacy) {
+          const placeRevs = revsByPlace.get(row.id) ?? [];
+          const seedMatch = seedBySlug.get(row.slug);
+          const fallbackReviews =
+            placeRevs.length > 0
+              ? placeRevs
+              : (seedMatch?.demoReviews ?? []).map((r) => ({ ...r, isDemoData: true }));
+          if (fallbackReviews.length > 0) {
+            const computed = computeDeterministicReviewAnalysis(fallbackReviews);
+            toInsert.push({
+              placeId: row.id,
+              physicalScore: computed.physicalScore,
+              atmosphereScore: computed.atmosphereScore,
+              culturalScore: computed.culturalScore,
+              compositeScore: computed.compositeScore,
+              positiveRatio: computed.positiveRatio,
+              neutralRatio: computed.neutralRatio,
+              negativeRatio: computed.negativeRatio,
+              crowdComplaintRate: computed.crowdComplaintRate,
+              waitComplaintRate: computed.waitComplaintRate,
+              summary: computed.summary,
+              keyHighlights: computed.keyHighlights,
+              cautionPoints: computed.cautionPoints,
+              weightsUsed: computed.weightsUsed,
+              analyzedBy: computed.analyzedBy,
+              aspectScoresJson: computed.aspectBreakdown as unknown as Record<string, unknown>,
+            });
+          }
+        }
+        for (const batch of chunkArray(toInsert, 100)) {
+          await db.insert(reviewAnalyses).values(batch);
         }
       }
 
