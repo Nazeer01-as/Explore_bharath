@@ -5,7 +5,7 @@ import firebaseConfig from '../../../firebase-applet-config.json';
 const adminApp = getApps().length
   ? getApp()
   : initializeApp({
-      projectId: firebaseConfig.projectId,
-    });
+    projectId: firebaseConfig.projectId,
+  });
 
 export const adminAuth = getAuth(adminApp);
