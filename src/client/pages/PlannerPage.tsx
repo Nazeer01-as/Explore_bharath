@@ -1,13 +1,220 @@
-import { useState } from 'react';
-import type { TransportMode, TravellerProfileInput } from '../../shared/types';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { CheckCircle2, Compass, ExternalLink, MapPin, Plus, Star } from 'lucide-react';
+import type { NearbyEssentialsResponse, PlaceRecord, TransportMode, TravellerProfileInput } from '../../shared/types';
 import { todayIST } from '../../shared/date';
 import { api, generateItinerary, type Itinerary } from '../services/api';
 import { useAsync } from '../utils/useAsync';
-import { interestLabel, TRANSPORT_LABELS } from '../utils/format';
+import { inr, interestLabel, TRANSPORT_LABELS } from '../utils/format';
 import { LocationPicker } from '../components/LocationPicker';
-import { Button, ErrorBox, Field } from '../components/ui';
+import { Button, Cover, ErrorBox, Field, Spinner } from '../components/ui';
+
+const NearbyExplorerMap = lazy(() => import('../components/NearbyExplorerMap'));
 
 interface Meta { states: Array<{ name: string; cities: string[] }>; interestOptions: string[] }
+
+function StateFamousPicker({
+  states,
+  selectedPreferred,
+  onSelectFamous,
+  onToggleNearby,
+}: {
+  states: Array<{ name: string; cities: string[] }>;
+  selectedPreferred: string[];
+  onSelectFamous: (place: PlaceRecord) => void;
+  onToggleNearby: (name: string) => void;
+}) {
+  const [stateName, setStateName] = useState('');
+  const [anchor, setAnchor] = useState<PlaceRecord | null>(null);
+  const [nearby, setNearby] = useState<NearbyEssentialsResponse | null>(null);
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [selectedMarker, setSelectedMarker] = useState<string | null>(null);
+
+  const statePlaces = useAsync(
+    () =>
+      stateName
+        ? api<{ places: PlaceRecord[] }>(`/api/places?state=${encodeURIComponent(stateName)}`)
+        : Promise.resolve({ places: [] as PlaceRecord[] }),
+    [stateName]
+  );
+
+  const topPlaces = [...(statePlaces.data?.places ?? [])]
+    .sort((a, b) => (b.popularityScore ?? 0) - (a.popularityScore ?? 0))
+    .slice(0, 8);
+
+  useEffect(() => {
+    if (!anchor) {
+      setNearby(null);
+      return;
+    }
+    let live = true;
+    setNearbyLoading(true);
+    const params = new URLSearchParams({
+      lat: String(anchor.latitude),
+      lng: String(anchor.longitude),
+      placeName: anchor.name,
+      city: anchor.city,
+      state: anchor.state,
+      radiusKm: '80',
+    });
+    api<NearbyEssentialsResponse>(`/api/places/nearby-essentials?${params}`)
+      .then((res) => live && (setNearby(res), setSelectedMarker(null)))
+      .catch(() => live && setNearby(null))
+      .finally(() => live && setNearbyLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [anchor]);
+
+  const activePlaceMarker = nearby?.famousPlaces.find((p) => String(p.id) === selectedMarker);
+
+  return (
+    <section className="card space-y-4" aria-label="Choose destination by state and famous place">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-brand-dark">
+            <Compass className="size-5 text-brand" aria-hidden />
+            Start from a famous place in any state
+          </h2>
+          <p className="text-xs text-ink/60">
+            Pick a state → choose a famous landmark → see nearby famous places, distances, hotels &amp; restaurants on the map.
+          </p>
+        </div>
+        <select
+          className="input !w-auto min-w-52 !text-sm"
+          aria-label="Choose an Indian state"
+          value={stateName}
+          onChange={(e) => {
+            setStateName(e.target.value);
+            setAnchor(null);
+            setNearby(null);
+          }}
+        >
+          <option value="">Select a state or UT…</option>
+          {states.map((s) => (
+            <option key={s.name} value={s.name}>{s.name}</option>
+          ))}
+        </select>
+      </div>
+
+      {statePlaces.loading && <Spinner label={`Loading famous places in ${stateName}…`} />}
+
+      {stateName && !statePlaces.loading && topPlaces.length > 0 && (
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {topPlaces.map((p) => {
+            const active = anchor?.id === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setAnchor(p);
+                  onSelectFamous(p);
+                }}
+                className={`flex flex-col overflow-hidden rounded-xl border text-left transition ${
+                  active
+                    ? 'border-brand bg-brand-soft shadow-sm ring-1 ring-brand/40'
+                    : 'border-brand/15 bg-white hover:border-brand/40'
+                }`}
+              >
+                <Cover src={p.imageUrl} name={p.name} category={p.tourismCategory} className="h-20 w-full" />
+                <div className="p-2.5">
+                  <p className="truncate text-xs font-bold text-ink">{p.name}</p>
+                  <p className="mt-0.5 flex items-center justify-between text-[11px] text-ink/65">
+                    <span className="truncate">{p.city}</span>
+                    <span className="inline-flex shrink-0 items-center gap-0.5">
+                      <Star className="size-3 fill-gold text-gold" aria-hidden />
+                      {p.verifiedRating.toFixed(1)}
+                    </span>
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {anchor && nearbyLoading && <Spinner label={`Finding nearby famous places around ${anchor.name}…`} />}
+
+      {anchor && nearby && !nearbyLoading && nearby.famousPlaces.length > 0 && (
+        <div className="space-y-3 border-t border-brand/10 pt-4">
+          <p className="text-sm font-bold text-brand-dark">
+            Nearby famous places around {anchor.name} <span className="font-normal text-ink/60">(tap to add to your trip)</span>
+          </p>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="max-h-[26rem] space-y-2 overflow-y-auto pr-1">
+              {nearby.famousPlaces.slice(0, 8).map((p) => {
+                const included = selectedPreferred.some((n) => n.toLowerCase() === p.name.toLowerCase());
+                const focused = selectedMarker === String(p.id);
+                return (
+                  <div
+                    key={p.id}
+                    className={`flex items-center gap-3 rounded-xl border p-2.5 transition ${
+                      focused ? 'border-brand bg-brand-soft/60' : 'border-brand/10 bg-white'
+                    }`}
+                  >
+                    <Cover src={p.imageUrl} name={p.name} category={p.tourismCategory} className="h-14 w-16 shrink-0 rounded-lg" />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMarker(String(p.id))}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="truncate text-xs font-bold text-ink">{p.name}</p>
+                      <p className="truncate text-[11px] text-ink/60">{p.city} · {p.tourismCategory}</p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] font-medium text-brand-dark">
+                        <span className="inline-flex items-center gap-0.5"><MapPin className="size-3" /> {p.distanceKm.toFixed(1)} km</span>
+                        <span>~{p.estimatedDriveMins} min</span>
+                        <span>{p.entryFeeInr ? inr(p.entryFeeInr) : 'Free'}</span>
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleNearby(p.name)}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        included ? 'bg-brand text-white' : 'bg-brand-soft text-brand hover:bg-brand hover:text-white'
+                      }`}
+                    >
+                      {included ? <CheckCircle2 className="size-3.5" /> : <Plus className="size-3.5" />}
+                      {included ? 'Added' : 'Add'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="space-y-2">
+              <Suspense fallback={<Spinner label="Loading map…" />}>
+                <NearbyExplorerMap
+                  anchor={{ name: anchor.name, latitude: anchor.latitude, longitude: anchor.longitude }}
+                  markers={nearby.famousPlaces.slice(0, 8).map((p) => ({
+                    id: String(p.id),
+                    name: p.name,
+                    kind: 'place',
+                    subtitle: p.tourismCategory,
+                    latitude: p.latitude,
+                    longitude: p.longitude,
+                    distanceKm: p.distanceKm,
+                    estimatedDriveMins: p.estimatedDriveMins,
+                  }))}
+                  selectedId={selectedMarker}
+                  onSelect={setSelectedMarker}
+                />
+              </Suspense>
+              {activePlaceMarker && (
+                <a
+                  href={activePlaceMarker.directionsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand underline"
+                >
+                  Directions to {activePlaceMarker.name} ({activePlaceMarker.distanceKm.toFixed(1)} km) <ExternalLink className="size-3.5" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
 
 export default function PlannerPage({ draft, onDraft, onResult }: {
   draft: TravellerProfileInput;
@@ -51,8 +258,28 @@ export default function PlannerPage({ draft, onDraft, onResult }: {
   );
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-3xl space-y-5 px-4 py-8">
+    <form onSubmit={submit} className="mx-auto max-w-5xl space-y-5 px-4 py-8">
       <h1 className="text-3xl font-bold">Plan your trip</h1>
+
+      <StateFamousPicker
+        states={meta.data?.states ?? []}
+        selectedPreferred={draft.preferredAttractions}
+        onSelectFamous={(p) =>
+          set({
+            city: p.city,
+            destinationState: p.state,
+            preferredAttractions: Array.from(new Set([...draft.preferredAttractions, p.name])).slice(-12),
+          })
+        }
+        onToggleNearby={(name) =>
+          set({
+            preferredAttractions: draft.preferredAttractions.includes(name)
+              ? draft.preferredAttractions.filter((x) => x !== name)
+              : [...draft.preferredAttractions, name].slice(-12),
+          })
+        }
+      />
+
       {draft.preferredAttractions.length > 0 && (
         <p className="rounded-xl bg-brand-soft p-3 text-sm">
           Including <strong>{draft.preferredAttractions.join(', ')}</strong>{' '}

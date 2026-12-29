@@ -9,6 +9,7 @@ import { PAN_INDIA_CATALOG_EAST_CENTRAL_NE } from './panIndiaCatalogEastCentralN
 import { PAN_INDIA_EXPANSION_A } from './panIndiaCatalogExpansionA.ts';
 import { PAN_INDIA_EXPANSION_B } from './panIndiaCatalogExpansionB.ts';
 import { PAN_INDIA_EXPANSION_C } from './panIndiaCatalogExpansionC.ts';
+import { PAN_INDIA_CATALOG_VIKASPEDIA } from './panIndiaCatalogVikaspedia.ts';
 
 export type { PanIndiaSeedPlace };
 
@@ -3524,6 +3525,7 @@ export const PAN_INDIA_DESTINATIONS: PanIndiaSeedPlace[] = deduplicateAndValidat
   ...PAN_INDIA_EXPANSION_A,
   ...PAN_INDIA_EXPANSION_B,
   ...PAN_INDIA_EXPANSION_C,
+  ...PAN_INDIA_CATALOG_VIKASPEDIA,
 ]);
 
 /**

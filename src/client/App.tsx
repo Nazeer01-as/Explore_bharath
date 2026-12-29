@@ -9,12 +9,11 @@ import { Layout } from './components/Layout';
 import { PlaceDetail } from './components/PlaceDetail';
 import { Empty, Link, Spinner } from './components/ui';
 import HomePage from './pages/HomePage';
-import type { ChatMessage } from './pages/AssistantPage';
+import { TripAssistantWidget, type ChatMessage } from './components/TripAssistantWidget';
 
 const ExplorePage = lazy(() => import('./pages/ExplorePage'));
 const PlannerPage = lazy(() => import('./pages/PlannerPage'));
 const ResultsPage = lazy(() => import('./pages/ResultsPage'));
-const AssistantPage = lazy(() => import('./pages/AssistantPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const ResearchPage = lazy(() => import('./pages/ResearchPage'));
 
@@ -72,6 +71,7 @@ export default function App() {
 
   useEffect(() => {
     setNotice('');
+    if (path === '/assistant') navigate('/plan');
   }, [path]);
 
   const show = useCallback((next: Itinerary) => {
@@ -130,7 +130,7 @@ export default function App() {
       />
     );
   } else if (path === '/assistant') {
-    page = <AssistantPage messages={messages} setMessages={setMessages} itinerary={itinerary} onItinerary={show} />;
+    page = <PlannerPage draft={draft} onDraft={setDraft} onResult={open} />;
   } else if (path === '/dashboard') {
     page = (
       <DashboardPage user={user} onSignIn={signIn} onSignOut={signOut} onOpen={open}
@@ -148,6 +148,22 @@ export default function App() {
     <Layout path={path} user={user} onSignIn={signIn} notice={notice}>
       <Suspense fallback={<Spinner />}>{page}</Suspense>
       {detailId !== null && <PlaceDetail id={detailId} onClose={() => setDetailId(null)} {...actions} />}
+      <TripAssistantWidget
+        mode={path === '/trip' && itinerary ? 'results' : 'planner'}
+        profile={path === '/trip' && itinerary ? itinerary.profile : draft}
+        itinerary={path === '/trip' ? itinerary : null}
+        messages={messages}
+        setMessages={setMessages}
+        onItinerary={(next) => {
+          if (path === '/trip') {
+            setPrevious(itinerary);
+            setItinerary(next);
+            remember(next.itineraryId);
+          } else {
+            open(next);
+          }
+        }}
+      />
     </Layout>
   );
 }

@@ -439,3 +439,61 @@ export interface CrowdHeldOutBenchmarkRow {
   levelMatchAccuracyPct: number;
 }
 
+export interface NearbyPlaceSuggestion {
+  id: number;
+  name: string;
+  city: string;
+  state: string;
+  tourismCategory: string;
+  verifiedRating: number;
+  entryFeeInr: number;
+  estimatedVisitMins: number;
+  popularityScore: number;
+  imageUrl: string | null;
+  latitude: number;
+  longitude: number;
+  distanceKm: number;
+  estimatedDriveMins: number;
+  mapsUrl: string;
+  directionsUrl: string;
+}
+
+export interface NearbyEssentialItem {
+  id: string;
+  kind: 'hotel' | 'restaurant';
+  name: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+  distanceKm: number;
+  estimatedDriveMins: number;
+  address: string | null;
+  cuisine: string | null;
+  stars: number | null;
+  openingHours: string | null;
+  phone: string | null;
+  website: string | null;
+  mapsUrl: string;
+  directionsUrl: string;
+  bookingUrl: string | null;
+}
+
+export interface NearbyEssentialsResponse {
+  anchor: {
+    name: string;
+    city: string;
+    state: string;
+    latitude: number;
+    longitude: number;
+  };
+  famousPlaces: NearbyPlaceSuggestion[];
+  hotels: NearbyEssentialItem[];
+  restaurants: NearbyEssentialItem[];
+  source: string;
+  searchLinks: {
+    hotelsGoogleMaps: string;
+    hotelsBooking: string;
+    restaurantsGoogleMaps: string;
+  };
+}
+

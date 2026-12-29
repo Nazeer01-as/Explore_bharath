@@ -132,12 +132,14 @@ export function splitDestinationSegments(raw: string): string[] {
   });
 }
 
-const INDIAN_CITY_ALIASES: Record<string, string> = {
+export const INDIAN_CITY_ALIASES: Record<string, string> = {
   kanniyakumari: 'kanyakumari',
   'cape comorin': 'kanyakumari',
   banaras: 'varanasi',
   benaras: 'varanasi',
   kashi: 'varanasi',
+  'kashi vishwanath': 'varanasi',
+  'kashi vishwanath temple': 'varanasi',
   bombay: 'mumbai',
   calcutta: 'kolkata',
   madras: 'chennai',
@@ -156,9 +158,99 @@ const INDIAN_CITY_ALIASES: Record<string, string> = {
   kodagu: 'coorg',
   baroda: 'vadodara',
   trichy: 'tiruchirappalli',
+  srirangam: 'tiruchirappalli',
   calicut: 'kozhikode',
   macleodganj: 'mcleod ganj',
+  // Famous temples, pilgrimage sites, alternate spellings & regional landmarks
+  arunachalam: 'tiruvannamalai',
+  'arunachalam temple': 'tiruvannamalai',
+  arunachaleswarar: 'tiruvannamalai',
+  'arunachaleswarar temple': 'tiruvannamalai',
+  annamalaiyar: 'tiruvannamalai',
+  'annamalaiyar temple': 'tiruvannamalai',
+  thiruvannamalai: 'tiruvannamalai',
+  rameshwaram: 'rameswaram',
+  'rameshwaram temple': 'rameswaram',
+  ramanathaswamy: 'rameswaram',
+  kodaikkanal: 'kodaikanal',
+  tirumala: 'tirupati',
+  balaji: 'tirupati',
+  'tirupati balaji': 'tirupati',
+  'venkateswara temple': 'tirupati',
+  tanjore: 'thanjavur',
+  brihadeeswara: 'thanjavur',
+  brihadeeswarar: 'thanjavur',
+  'brihadeeswara temple': 'thanjavur',
+  'meenakshi temple': 'madurai',
+  'meenakshi amman temple': 'madurai',
+  kanchi: 'kanchipuram',
+  covelong: 'kovalam',
+  mamallapuram: 'mahabalipuram',
+  'golden temple': 'amritsar',
+  'harmandir sahib': 'amritsar',
+  'vaishno devi': 'katra',
+  vaishnodevi: 'katra',
+  'jagannath puri': 'puri',
+  'jagannath temple': 'puri',
+  mahakal: 'ujjain',
+  mahakaleshwar: 'ujjain',
+  devagiri: 'aurangabad',
+  daulatabad: 'aurangabad',
+  gomateshwara: 'shravanabelagola',
+  toranamal: 'toranmal',
+  'amarnath cave': 'pahalgam',
+  'amarnath temple': 'pahalgam',
+  'sabarimala temple': 'sabarimala',
+  'trimbakeshwar temple': 'nashik',
+  trimbakeshwar: 'nashik',
+  'baba baidyanath': 'deoghar',
+  baidyanath: 'deoghar',
+  'somnath temple': 'somnath',
+  'dwarkadhish temple': 'dwarka',
+  'siddhivinayak temple': 'mumbai',
+  'akshardham temple': 'delhi',
+  'padmanabhaswamy temple': 'thiruvananthapuram',
 };
+
+/** Strips generic tourism suffixes so e.g. "Arunachalam Temple" matches "Arunachaleswarar". */
+export function coreDestinationTerm(raw: string): string {
+  return normalizeIndiaText(raw)
+    .replace(/\b(temple|mandir|kovil|koil|shrine|church|mosque|dargah|gurudwara|stupa|beach|hill|hills|mountain|mountains|falls|waterfall|waterfalls|fort|palace|caves|cave|lake|sanctuary|national park|wildlife|park|island|islands|ghat|ghats|dam|valley|peak|pass|ashram|monastery|gompa|city|town|district)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function matchesPlaceLoose(
+  place: { name: string; city: string; state: string; slug: string; district?: string | null; nearbyHighlights?: string[] },
+  query: string
+): boolean {
+  const normQ = normalizeIndiaText(query);
+  if (!normQ) return false;
+  const aliasQ = INDIAN_CITY_ALIASES[normQ] ?? normQ;
+  const coreQ = coreDestinationTerm(normQ);
+  const coreAlias = INDIAN_CITY_ALIASES[coreQ] ?? coreQ;
+
+  const pCity = normalizeIndiaText(place.city);
+  const pName = normalizeIndiaText(place.name);
+  const pSlug = place.slug.toLowerCase();
+  const pDistrict = normalizeIndiaText(place.district ?? '');
+  const highlights = (place.nearbyHighlights ?? []).map(normalizeIndiaText);
+
+  if (pCity === normQ || pCity === aliasQ || pCity === coreAlias) return true;
+  if (pDistrict && (pDistrict === normQ || pDistrict === aliasQ || pDistrict === coreAlias)) return true;
+
+  for (const cand of [normQ, aliasQ, coreQ, coreAlias]) {
+    if (cand.length < 4) continue;
+    if (pName.includes(cand) || pSlug.includes(cand)) return true;
+    if (highlights.some((h) => h.includes(cand))) return true;
+    // Transliteration/suffix stem match (e.g., "arunachalam" <-> "arunachaleswarar" via "arunachal")
+    if (cand.length >= 7) {
+      const stem = cand.slice(0, 7);
+      if (pName.includes(stem) || pCity.includes(stem) || pSlug.includes(stem)) return true;
+    }
+  }
+  return false;
+}
 
 const EXTRA_INDIAN_DESTINATIONS: Array<{
   city: string;
@@ -247,14 +339,8 @@ function resolveSingleDestinationStrict(
     };
   }
 
-  // 2. Match by destination name or slug (e.g., "Hampi", "Araku Valley", "Pangong Lake")
-  const byName = allSeed.find(
-    (p) =>
-      normalizeIndiaText(p.name) === q ||
-      p.slug.toLowerCase() === q ||
-      (q.length >= 4 &&
-        (normalizeIndiaText(p.name).includes(q) || p.slug.toLowerCase().includes(q)))
-  );
+  // 2. Match by destination name, slug, district, alias, or transliteration stem
+  const byName = allSeed.find((p) => matchesPlaceLoose(p, rawQ));
   if (byName) {
     return {
       name: byName.name,
@@ -390,7 +476,10 @@ export async function resolveIndianDestinationAsync(
           r.class === 'place' ||
           r.class === 'tourism' ||
           r.class === 'historic' ||
-          r.class === 'natural';
+          r.class === 'natural' ||
+          r.class === 'leisure' ||
+          r.class === 'waterway' ||
+          (r.class === 'amenity' && r.type === 'place_of_worship');
         return (
           r.address?.country_code === 'in' &&
           isWithinIndiaBounds(lat, lng) &&
@@ -401,7 +490,7 @@ export async function resolveIndianDestinationAsync(
       if (hit) {
         return {
           name: segment.trim(),
-          city: segment.trim(),
+          city: hit.address?.city || hit.address?.town || segment.trim(),
           state: hit.address?.state || state?.trim() || 'India',
           lat: Number(hit.lat),
           lng: Number(hit.lon),

@@ -8,6 +8,7 @@ import { getCrowdModelMetrics, getHourlyCrowdProfile } from '../agents/crowdAgen
 import { DEFAULT_ROUTE_WEIGHTS, getWeatherForecastForDate } from '../agents/routeOptimizer.ts';
 import { getRagIndexStatus } from '../agents/hybridRag.ts';
 import { getIndiaStatesAndDistricts, reverseGeocodeIndiaLocation, searchIndiaStartingPlaces } from '../lib/indiaLocationSearch.ts';
+import { getNearbyEssentials } from '../lib/nearbyEssentials.ts';
 import { apiRateLimit } from '../middleware/rateLimit.ts';
 
 export function registerCatalogRoutes(app: Express) {
@@ -342,6 +343,50 @@ export function registerCatalogRoutes(app: Express) {
   });
 
   // Explore Discovery Endpoints (Must precede /api/places/:placeId)
+  app.get('/api/places/nearby-essentials', apiRateLimit, async (req, res) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lng = Number(req.query.lng);
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < 6 ||
+        lat > 37.5 ||
+        lng < 68 ||
+        lng > 97.5
+      ) {
+        res.status(400).json({ error: 'Valid Indian latitude and longitude coordinates are required.' });
+        return;
+      }
+      const placeName = typeof req.query.placeName === 'string' ? req.query.placeName.trim().slice(0, 140) : undefined;
+      const city = typeof req.query.city === 'string' ? req.query.city.trim().slice(0, 100) : undefined;
+      const state = typeof req.query.state === 'string' ? req.query.state.trim().slice(0, 100) : undefined;
+      const radiusRaw = req.query.radiusKm !== undefined ? Number(req.query.radiusKm) : 60;
+      const radiusKm = Number.isFinite(radiusRaw) ? Math.min(200, Math.max(5, radiusRaw)) : 60;
+      const excludeRaw = typeof req.query.exclude === 'string' ? req.query.exclude : '';
+      const excludeNames = excludeRaw
+        .split('|')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const allPlaces = await getPlacesWithDetails();
+      const result = await getNearbyEssentials({
+        lat,
+        lng,
+        placeName,
+        city,
+        state,
+        radiusKm,
+        excludeNames,
+        allPlaces,
+      });
+      res.json(result);
+    } catch (error) {
+      console.error('GET /api/places/nearby-essentials error:', error);
+      res.status(500).json({ error: 'Failed to load nearby places, hotels, and restaurants.' });
+    }
+  });
+
   app.get('/api/places/most-visited', async (req, res) => {
     try {
       const limitRaw = req.query.limit !== undefined ? Number(req.query.limit) : 5;

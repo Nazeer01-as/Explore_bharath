@@ -11,6 +11,7 @@ import {
 import {
   ALL_INDIA_STARTING_HUBS,
   InvalidDestinationQueryError,
+  matchesPlaceLoose,
   resolveDestinationCoordinatesStrict,
   resolveIndianDestinationAsync,
   resolveStartingCoordinates,
@@ -178,12 +179,7 @@ async function resolvePanIndiaCandidatePool(
 
   for (const seg of segments) {
     const q = seg.trim().toLowerCase().replace(/\s*&\s*/g, ' and ');
-    const directMatches = allPlaces.filter(
-      (p) =>
-        p.city.toLowerCase() === q ||
-        (q.length >= 4 &&
-          (p.name.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)))
-    );
+    const directMatches = allPlaces.filter((p) => matchesPlaceLoose(p, seg));
     const stateMatches = allPlaces.filter(
       (p) =>
         p.state.toLowerCase().replace(/\s*&\s*/g, ' and ') === q ||
