@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   ArrowRight,
   BedDouble,
@@ -9,7 +10,9 @@ import {
   Download,
   ExternalLink,
   IndianRupee,
+  LogIn,
   MapPin,
+  MessageSquareHeart,
   Minus,
   Navigation,
   Phone,
@@ -28,7 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import type { MultiDayPlanEntry, NearbyEssentialsResponse, PlaceRecord, PlannedStop, TransportMode } from '../../shared/types';
-import { api, generateItinerary, post, replan, type Itinerary, type ReplanAction } from '../services/api';
+import { api, ApiError, generateItinerary, post, replan, type Itinerary, type ReplanAction } from '../services/api';
 import { useAsync } from '../utils/useAsync';
 import { crowdSource, duration, inr, mapsDirectionsUrl, prettyDate, TRANSPORT_LABELS } from '../utils/format';
 import { Button, Cover, Empty, ErrorBox, Link, Modal, Spinner } from '../components/ui';
@@ -676,19 +679,207 @@ function ModifyTripPanel({
   );
 }
 
-export default function ResultsPage({ itinerary, previous, onChange, onEdit }: {
+const REVIEWED_KEY = 'eb_reviewed_trips';
+
+function loadReviewedIds(): Set<number> {
+  try {
+    const raw = localStorage.getItem(REVIEWED_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function markReviewedId(id: number) {
+  try {
+    const set = loadReviewedIds();
+    set.add(id);
+    localStorage.setItem(REVIEWED_KEY, JSON.stringify(Array.from(set).slice(-100)));
+  } catch { /* ignore storage errors */ }
+}
+
+function TripReviewForm({
+  itineraryId,
+  stops,
+  city,
+  user,
+  onRequireSignIn,
+  onSubmitted,
+}: {
+  itineraryId: number;
+  stops: PlannedStop[];
+  city: string;
+  user: User | null;
+  onRequireSignIn: (reason?: string) => void;
+  onSubmitted: () => void;
+}) {
+  const [rating, setRating] = useState(5);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [placeId, setPlaceId] = useState<string>(''); // '' = overall trip plan
+  const [actualWaitMins, setActualWaitMins] = useState('');
+  const [crowdExperienced, setCrowdExperienced] = useState('');
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      onRequireSignIn('Please sign in with Google to submit your trip review.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await post('/api/travel/feedback', {
+        itineraryId,
+        placeId: placeId ? Number(placeId) : null,
+        rating,
+        actualWaitMins: actualWaitMins === '' ? null : Number(actualWaitMins),
+        crowdExperienced: crowdExperienced || null,
+        comment: comment.trim(),
+        visited: true,
+      });
+      markReviewedId(itineraryId);
+      onSubmitted();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onRequireSignIn('Please sign in with Google to submit your trip review.');
+      } else {
+        setError((err as Error).message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="space-y-3" onSubmit={handleSubmit}>
+      <div>
+        <span className="mb-1 block text-xs font-semibold text-ink/75">
+          How useful is your {city} trip plan?
+        </span>
+        <div className="flex items-center gap-1" role="radiogroup" aria-label="Trip rating">
+          {[1, 2, 3, 4, 5].map((star) => {
+            const filled = star <= (hoverRating || rating);
+            return (
+              <button
+                key={star}
+                type="button"
+                role="radio"
+                aria-checked={rating === star}
+                aria-label={`${star} star${star === 1 ? '' : 's'}`}
+                onMouseEnter={() => setHoverRating(star)}
+                onMouseLeave={() => setHoverRating(0)}
+                onClick={() => setRating(star)}
+                className="rounded-full p-1 transition hover:scale-110"
+              >
+                <Star className={`size-6 ${filled ? 'fill-gold text-gold' : 'text-ink/25'}`} />
+              </button>
+            );
+          })}
+          <span className="ml-2 text-sm font-bold text-brand-dark">{rating} / 5</span>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="sm:col-span-1">
+          <span className="mb-1 block text-xs font-semibold text-ink/75">Review target</span>
+          <select className="input !py-1.5 !text-sm" value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+            <option value="">Overall trip plan</option>
+            {stops.map((s) => (
+              <option key={s.placeId} value={String(s.placeId)}>{s.name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="mb-1 block text-xs font-semibold text-ink/75">Wait time (mins, optional)</span>
+          <input
+            type="number"
+            min={0}
+            max={240}
+            placeholder="e.g. 20"
+            value={actualWaitMins}
+            onChange={(e) => setActualWaitMins(e.target.value)}
+            className="input !py-1.5 !text-sm"
+          />
+        </label>
+        <label>
+          <span className="mb-1 block text-xs font-semibold text-ink/75">Crowd level (optional)</span>
+          <select className="input !py-1.5 !text-sm" value={crowdExperienced} onChange={(e) => setCrowdExperienced(e.target.value)}>
+            <option value="">Not sure</option>
+            <option value="Low">Low</option>
+            <option value="Moderate">Moderate</option>
+            <option value="High">High</option>
+            <option value="Very High">Very High</option>
+          </select>
+        </label>
+      </div>
+
+      <label className="block">
+        <span className="mb-1 block text-xs font-semibold text-ink/75">Your review</span>
+        <textarea
+          required
+          minLength={2}
+          maxLength={1000}
+          rows={3}
+          placeholder={`Share what you liked or what could be improved in your ${city} plan…`}
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          className="input !text-sm"
+        />
+      </label>
+
+      {error && <ErrorBox message={error} />}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {!user ? (
+          <Button variant="outline" onClick={() => onRequireSignIn('Please sign in with Google to submit your trip review.')}>
+            <LogIn className="size-4" aria-hidden /> Sign in to submit review
+          </Button>
+        ) : (
+          <Button type="submit" busy={busy}>
+            <MessageSquareHeart className="size-4" aria-hidden /> Submit Review
+          </Button>
+        )}
+        <span className="text-[11px] text-ink/55">
+          Saved to your account &amp; improves future crowd/wait estimates.
+        </span>
+      </div>
+    </form>
+  );
+}
+
+export default function ResultsPage({ itinerary, previous, user, onRequireSignIn, onChange, onEdit }: {
   itinerary: Itinerary | null;
   previous: Itinerary | null;
+  user: User | null;
+  onRequireSignIn: (reason?: string) => void;
   onChange: (next: Itinerary, keepUndo?: boolean) => void;
   onEdit: () => void;
 }) {
   const [day, setDay] = useState(0);
   const [mapScope, setMapScope] = useState<'day' | 'all'>('day');
   const [mapModalOpen, setMapModalOpen] = useState(false);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const modifyRef = useRef<HTMLElement>(null);
+
+  // Prompt once for a review after generating a fresh editable plan (when signed in)
+  useEffect(() => {
+    if (!itinerary || itinerary.readOnly || !user) return;
+    const seen = loadReviewedIds();
+    if (!seen.has(itinerary.itineraryId)) {
+      setReviewSubmitted(false);
+      const timer = setTimeout(() => setReviewModalOpen(true), 1200);
+      return () => clearTimeout(timer);
+    }
+    setReviewSubmitted(true);
+  }, [itinerary?.itineraryId, itinerary?.readOnly, user?.uid]);
 
   if (!itinerary) {
     return (
@@ -751,25 +942,38 @@ export default function ResultsPage({ itinerary, previous, onChange, onEdit }: {
     try {
       await work();
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ApiError && e.status === 401) {
+        onRequireSignIn('Please sign in with Google to update or save your trip plan.');
+      } else {
+        setError((e as Error).message);
+      }
     } finally {
       setBusy('');
     }
   };
 
-  const modify = (action: ReplanAction, extra: Parameters<typeof replan>[2], done: string) =>
-    run(action, async () => {
+  const modify = (action: ReplanAction, extra: Parameters<typeof replan>[2], done: string) => {
+    if (!user) {
+      onRequireSignIn('Please sign in with Google to modify and regenerate your itinerary.');
+      return;
+    }
+    return run(action, async () => {
       onChange(await replan(itinerary, action, extra), true);
       setNotice(done);
     });
+  };
 
   const regenerateWithChanges = (opts: {
     tripDays: number;
     availableHours: number;
     budgetInr: number;
     addPlaces: string[];
-  }) =>
-    run('regenerate', async () => {
+  }) => {
+    if (!user) {
+      onRequireSignIn('Please sign in with Google to modify and regenerate your itinerary.');
+      return;
+    }
+    return run('regenerate', async () => {
       const mergedPreferred = Array.from(
         new Set([...(profile.preferredAttractions ?? []), ...opts.addPlaces])
       );
@@ -791,6 +995,7 @@ export default function ResultsPage({ itinerary, previous, onChange, onEdit }: {
         }.`
       );
     });
+  };
 
   const save = () => run('save', async () => {
     await post(`/api/travel/itineraries/${itinerary.itineraryId}/save`);
@@ -1440,6 +1645,69 @@ export default function ResultsPage({ itinerary, previous, onChange, onEdit }: {
         disabled={!editable || !!busy}
         onAddPlace={(name) => modify('add_attraction', { targetAttraction: name }, `Re-planned to include ${name} if it fits your time and budget.`)}
       />
+
+      {/* Post-Generation User Review Card */}
+      {editable && (
+        <section className="card-warm mt-6 !p-5 sm:!p-6 print:hidden" aria-label="Rate and review your trip plan">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-xl font-bold text-ink">
+              <MessageSquareHeart className="size-5 text-earth" aria-hidden />
+              Rate &amp; Review Your Trip Plan
+            </h2>
+            {reviewSubmitted && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-dark">
+                <CheckCircle2 className="size-3.5" aria-hidden /> Review saved
+              </span>
+            )}
+          </div>
+          {reviewSubmitted ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink/80">
+              <p>Thank you for reviewing your <strong>{profile.city}</strong> plan! Your feedback helps improve future recommendations and wait estimates.</p>
+              <Button variant="outline" onClick={() => setReviewSubmitted(false)}>Write another review</Button>
+            </div>
+          ) : (
+            <TripReviewForm
+              itineraryId={itinerary.itineraryId}
+              stops={allStops}
+              city={profile.city}
+              user={user}
+              onRequireSignIn={onRequireSignIn}
+              onSubmitted={() => {
+                setReviewSubmitted(true);
+                setReviewModalOpen(false);
+                setNotice('Thank you! Your trip review has been saved.');
+              }}
+            />
+          )}
+        </section>
+      )}
+
+      {/* Gentle one-time post-generation review modal */}
+      {reviewModalOpen && editable && !reviewSubmitted && (
+        <Modal
+          title={`Share a quick review of your ${profile.city} plan`}
+          onClose={() => {
+            markReviewedId(itinerary.itineraryId);
+            setReviewModalOpen(false);
+          }}
+        >
+          <p className="mb-3 text-sm text-ink/70">
+            Your plan is ready! Take a moment to rate the itinerary or leave a note — you can also review anytime below on the page.
+          </p>
+          <TripReviewForm
+            itineraryId={itinerary.itineraryId}
+            stops={allStops}
+            city={profile.city}
+            user={user}
+            onRequireSignIn={onRequireSignIn}
+            onSubmitted={() => {
+              setReviewSubmitted(true);
+              setReviewModalOpen(false);
+              setNotice('Thank you! Your trip review has been saved.');
+            }}
+          />
+        </Modal>
+      )}
 
       {/* Full Map Modal */}
       {mapModalOpen && (

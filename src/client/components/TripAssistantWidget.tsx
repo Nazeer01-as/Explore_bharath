@@ -120,6 +120,7 @@ export function TripAssistantWidget({
   messages,
   setMessages,
   onItinerary,
+  onRequireSignIn,
 }: {
   mode: 'planner' | 'results';
   profile: TravellerProfileInput;
@@ -127,6 +128,7 @@ export function TripAssistantWidget({
   messages: ChatMessage[];
   setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
   onItinerary: (next: Itinerary) => void;
+  onRequireSignIn?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -368,9 +370,18 @@ export function TripAssistantWidget({
               </p>
             )}
             {error && (
-              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-900">
-                {error}
-              </p>
+              <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-900">
+                <p>{error}</p>
+                {onRequireSignIn && /sign in|unauthorized/i.test(error) && (
+                  <button
+                    type="button"
+                    onClick={onRequireSignIn}
+                    className="rounded-full bg-brand px-3 py-1 text-[11px] font-semibold text-white hover:bg-brand-dark"
+                  >
+                    Sign in with Google
+                  </button>
+                )}
+              </div>
             )}
             <div ref={endRef} />
           </div>

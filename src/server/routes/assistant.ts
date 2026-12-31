@@ -232,6 +232,11 @@ export function registerAssistantRoutes(app: Express) {
       sendEvent('status', { label: 'Validating destination & optimizing crowd-aware route...' });
 
       const userId = await resolveDbUserId(req);
+      if (!userId) {
+        sendEvent('error', { error: 'Please sign in with Google to generate or modify an itinerary.' });
+        res.end();
+        return;
+      }
       const fullCurrentProfile =
         parsed.data.currentProfile &&
         parsed.data.currentProfile.city &&
@@ -328,6 +333,10 @@ export function registerAssistantRoutes(app: Express) {
       let updatedItinerary = null;
       if (actionPlan.shouldReplan) {
         const userId = await resolveDbUserId(req);
+        if (!userId) {
+          res.status(401).json({ error: 'Please sign in with Google to generate or modify an itinerary.' });
+          return;
+        }
         const mergedProfile = await buildMergedProfileForReplan({
           message: parsed.data.message,
           currentProfile: fullCurrentProfile,

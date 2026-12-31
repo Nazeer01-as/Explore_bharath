@@ -1,12 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import type { PlaceRecord, TravellerProfileInput } from '../shared/types';
-import { auth, logOut, signInWithGoogleSafe } from './services/firebase';
+import { auth, completeRedirectSignIn, logOut } from './services/firebase';
 import { api, type Itinerary } from './services/api';
 import { navigate, useLocation } from './utils/router';
 import { defaultProfile } from './utils/preferences';
 import { Layout } from './components/Layout';
 import { PlaceDetail } from './components/PlaceDetail';
+import { SignInModal } from './components/SignInModal';
 import { Empty, Link, Spinner } from './components/ui';
 import HomePage from './pages/HomePage';
 import { TripAssistantWidget, type ChatMessage } from './components/TripAssistantWidget';
@@ -30,6 +31,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [notice, setNotice] = useState('');
+  const [signInModal, setSignInModal] = useState<{ open: boolean; reason?: string }>({ open: false });
   const [itinerary, setItinerary] = useState<Itinerary | null>(null);
   const [previous, setPrevious] = useState<Itinerary | null>(null);
   const [draft, setDraft] = useState<TravellerProfileInput>(defaultProfile);
@@ -38,11 +40,22 @@ export default function App() {
   const [restoring, setRestoring] = useState(false);
   const shareToken = path === '/trip' ? new URLSearchParams(search).get('share') : null;
 
-  useEffect(() => onAuthStateChanged(auth, (next) => {
-    setUser(next);
-    setAuthReady(true);
-    if (next) api('/api/auth/me').catch((e: Error) => setNotice(`Signed in, but your account could not be synced: ${e.message}`));
-  }), []);
+  useEffect(() => {
+    completeRedirectSignIn().then((res) => {
+      if (res && !res.success && res.message) {
+        setNotice(res.message);
+      }
+    });
+    return onAuthStateChanged(auth, (next) => {
+      setUser(next);
+      setAuthReady(true);
+      if (next) {
+        api('/api/auth/me').catch((e: Error) =>
+          setNotice(`Signed in, but your account could not be synced: ${e.message}`)
+        );
+      }
+    });
+  }, []);
 
   // Open a shared link, or bring back the last trip after a reload.
   useEffect(() => {
@@ -91,10 +104,11 @@ export default function App() {
     navigate('/plan');
   }, []);
 
-  const signIn = async () => {
-    const result = await signInWithGoogleSafe();
-    setNotice(result.success ? '' : result.message ?? '');
-  };
+  const openSignIn = useCallback((reason?: string) => {
+    setSignInModal({ open: true, reason });
+  }, []);
+
+  const signIn = () => openSignIn();
   const signOut = async () => {
     try {
       await logOut();
@@ -111,12 +125,23 @@ export default function App() {
   let page;
   if (path === '/') page = <HomePage {...actions} />;
   else if (path === '/explore') page = <ExplorePage key={search} search={search} {...actions} />;
-  else if (path === '/plan') page = <PlannerPage draft={draft} onDraft={setDraft} onResult={open} />;
-  else if (path === '/trip') {
+  else if (path === '/plan') {
+    page = (
+      <PlannerPage
+        draft={draft}
+        onDraft={setDraft}
+        onResult={open}
+        user={user}
+        onRequireSignIn={() => openSignIn('Please sign in with Google to generate and save your personalized itinerary.')}
+      />
+    );
+  } else if (path === '/trip') {
     page = restoring ? <Spinner label="Loading trip…" /> : (
       <ResultsPage
         itinerary={itinerary}
         previous={previous}
+        user={user}
+        onRequireSignIn={(reason) => openSignIn(reason)}
         onChange={(next, keepUndo) => {
           if (keepUndo === true) setPrevious(itinerary);
           if (keepUndo === false) setPrevious(null);
@@ -130,7 +155,15 @@ export default function App() {
       />
     );
   } else if (path === '/assistant') {
-    page = <PlannerPage draft={draft} onDraft={setDraft} onResult={open} />;
+    page = (
+      <PlannerPage
+        draft={draft}
+        onDraft={setDraft}
+        onResult={open}
+        user={user}
+        onRequireSignIn={() => openSignIn('Please sign in with Google to generate and save your personalized itinerary.')}
+      />
+    );
   } else if (path === '/dashboard') {
     page = (
       <DashboardPage user={user} onSignIn={signIn} onSignOut={signOut} onOpen={open}
@@ -148,12 +181,19 @@ export default function App() {
     <Layout path={path} user={user} onSignIn={signIn} notice={notice}>
       <Suspense fallback={<Spinner />}>{page}</Suspense>
       {detailId !== null && <PlaceDetail id={detailId} onClose={() => setDetailId(null)} {...actions} />}
+      {signInModal.open && (
+        <SignInModal
+          reason={signInModal.reason}
+          onClose={() => setSignInModal({ open: false })}
+        />
+      )}
       <TripAssistantWidget
         mode={path === '/trip' && itinerary ? 'results' : 'planner'}
         profile={path === '/trip' && itinerary ? itinerary.profile : draft}
         itinerary={path === '/trip' ? itinerary : null}
         messages={messages}
         setMessages={setMessages}
+        onRequireSignIn={() => openSignIn('Please sign in with Google to generate or modify an itinerary.')}
         onItinerary={(next) => {
           if (path === '/trip') {
             setPrevious(itinerary);

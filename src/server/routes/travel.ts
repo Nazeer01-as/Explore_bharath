@@ -43,8 +43,8 @@ export function registerTravelRoutes(app: Express) {
     }
   });
 
-  // Full 7-Stage Itinerary Generation
-  app.post('/api/travel/generate-itinerary', aiRateLimit, optionalAuth, async (req: AuthRequest, res) => {
+  // Full 7-Stage Itinerary Generation (requires signed-in user)
+  app.post('/api/travel/generate-itinerary', aiRateLimit, requireAuth, async (req: AuthRequest, res) => {
     try {
       const parsed = profileInputSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -77,8 +77,8 @@ export function registerTravelRoutes(app: Express) {
     }
   });
 
-  // Dynamic Replanning Endpoint
-  app.post('/api/travel/replan', aiRateLimit, optionalAuth, async (req: AuthRequest, res) => {
+  // Dynamic Replanning Endpoint (requires signed-in user)
+  app.post('/api/travel/replan', aiRateLimit, requireAuth, async (req: AuthRequest, res) => {
     try {
       const bodySchema = z.object({
         profile: profileInputSchema,

@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { CheckCircle2, Compass, ExternalLink, MapPin, Plus, Star } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { CheckCircle2, Compass, ExternalLink, LogIn, MapPin, Plus, Star } from 'lucide-react';
 import type { NearbyEssentialsResponse, PlaceRecord, TransportMode, TravellerProfileInput } from '../../shared/types';
 import { todayIST } from '../../shared/date';
-import { api, generateItinerary, type Itinerary } from '../services/api';
+import { api, ApiError, generateItinerary, type Itinerary } from '../services/api';
 import { useAsync } from '../utils/useAsync';
 import { inr, interestLabel, TRANSPORT_LABELS } from '../utils/format';
 import { LocationPicker } from '../components/LocationPicker';
@@ -216,10 +217,12 @@ function StateFamousPicker({
   );
 }
 
-export default function PlannerPage({ draft, onDraft, onResult }: {
+export default function PlannerPage({ draft, onDraft, onResult, user, onRequireSignIn }: {
   draft: TravellerProfileInput;
   onDraft: (p: TravellerProfileInput) => void;
   onResult: (i: Itinerary) => void;
+  user: User | null;
+  onRequireSignIn: () => void;
 }) {
   const meta = useAsync(() => api<Meta>('/api/destinations/meta'), []);
   const [busy, setBusy] = useState(false);
@@ -232,6 +235,10 @@ export default function PlannerPage({ draft, onDraft, onResult }: {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      onRequireSignIn();
+      return;
+    }
     if (!draft.interests.length) return setError('Choose at least one interest.');
     if (draft.travelDate < todayIST()) return setError('Choose today or a later travel date.');
     setBusy(true);
@@ -246,6 +253,10 @@ export default function PlannerPage({ draft, onDraft, onResult }: {
       });
       onResult(result);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onRequireSignIn();
+        return;
+      }
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -349,8 +360,18 @@ export default function PlannerPage({ draft, onDraft, onResult }: {
       </fieldset>
 
       {error && <ErrorBox message={error} />}
+      {!user && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/20 bg-brand-soft p-4 text-sm text-brand-dark">
+          <p>
+            <strong>Sign in required:</strong> Sign in with Google to generate and save your personalized itinerary.
+          </p>
+          <Button variant="outline" onClick={onRequireSignIn}>
+            <LogIn className="size-4" aria-hidden /> Sign in
+          </Button>
+        </div>
+      )}
       <Button type="submit" busy={busy} className="w-full !py-3 !text-base">
-        {busy ? 'Building your route…' : 'Generate itinerary'}
+        {busy ? 'Building your route…' : user ? 'Generate itinerary' : 'Sign in & Generate itinerary'}
       </Button>
     </form>
   );
